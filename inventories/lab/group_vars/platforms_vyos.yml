@@ -1,0 +1,21 @@
+---
+# Settings for every host NetBox puts in the "vyos" platform group.
+
+# How Ansible talks to VyOS: SSH, using the vyos.vyos collection.
+ansible_connection: ansible.netcommon.network_cli
+ansible_network_os: vyos.vyos.vyos
+ansible_user: ansible
+# A dedicated lab key (created in section 5.2), never stored in Git.
+ansible_private_key_file: ../vyos_lab
+
+# The management interface is never configured by these playbooks,
+# so a mistake in NetBox cannot cut Ansible off from the router.
+gw_mgmt_interface: eth2
+
+# Mapping layer: the only place that knows how NetBox data is shaped.
+# Playbooks use the gw_* names; if the data moves, only this file changes.
+gw_system: "{{ vyos_gateway.system }}"
+gw_nat_source_rules: "{{ vyos_gateway.nat.source_rules }}"
+gw_firewall: "{{ vyos_gateway.firewall }}"
+gw_vrrp: "{{ vyos_gateway.vrrp }}"
+gw_netbox_interfaces: "{{ interfaces | rejectattr('name', 'equalto', gw_mgmt_interface) | list }}"

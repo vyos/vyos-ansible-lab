@@ -1,0 +1,12 @@
+---
+# Ansible collections used by this demo.
+# Install with:  ansible-galaxy collection install -r requirements.yml
+collections:
+  - name: vyos.vyos            # VyOS modules (talk to the router over SSH)
+    version: "6.2.0"
+  - name: netbox.netbox        # NetBox inventory plugin and modules
+    version: ">=3.24.0,<4.0.0"
+  - name: ansible.netcommon    # network_cli connection used by vyos.vyos
+    version: ">=8.0.0"
+  - name: community.general    # dict_kv filter used in the playbooks
+    version: ">=12.0.0,<13.0.0"

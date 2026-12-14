@@ -1,0 +1,75 @@
+---
+# Step 1: system basics - hostname, DNS, NTP, syslog and the default route.
+- name: Base system settings
+  hosts: platforms_vyos
+  gather_facts: false
+
+  tasks:
+    - name: Hostname = the NetBox virtual machine name
+      vyos.vyos.vyos_hostname:
+        config:
+          hostname: "{{ inventory_hostname }}"
+        state: replaced
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed
+
+    - name: Domain name and name servers
+      vyos.vyos.vyos_system:
+        domain_name: "{{ gw_system.domain_name }}"
+        name_server: "{{ gw_system.name_servers }}"
+        state: present
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed
+
+    - name: NTP servers (replaced = only these servers remain)
+      vyos.vyos.vyos_ntp_global:
+        config:
+          servers: "{{ gw_system.ntp_servers | map('community.general.dict_kv', 'server') | list }}"
+        state: replaced
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed
+
+    - name: Send logs to the central syslog server
+      vyos.vyos.vyos_logging_global:
+        config:
+          hosts:
+            - hostname: "{{ gw_system.syslog_host }}"
+              facilities:
+                - facility: all
+                  severity: info
+        state: merged
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed
+
+    - name: Default route towards the upstream router
+      vyos.vyos.vyos_static_routes:
+        config:
+          - address_families:
+              - afi: ipv4
+                routes:
+                  - dest: 0.0.0.0/0
+                    next_hops:
+                      - forward_router_address: "{{ gw_system.default_gateway }}"
+        state: replaced
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed

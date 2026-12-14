@@ -1,0 +1,72 @@
+---
+# Step 4: zone-based firewall.
+# Rule sets are created first, because the zones refer to them by name.
+- name: Zone-based firewall
+  hosts: platforms_vyos
+  gather_facts: false
+
+  tasks:
+    - name: Turn NetBox rule sets into vyos.vyos input
+      ansible.builtin.set_fact:
+        gw_rulesets: "{{ gw_rulesets | default([]) + [ruleset] }}"
+      vars:
+        ruleset:
+          name: "{{ item.name }}"
+          default_action: "{{ item.default_action }}"
+          # Rule sets with allow_established let replies to outgoing traffic back in.
+          rules: "{{ established_rules if item.allow_established | default(false) else [] }}"
+        established_rules:
+          - number: 10
+            action: accept
+            description: Allow replies to traffic we started
+            state:
+              established: true
+              related: true
+          - number: 20
+            action: drop
+            description: Drop invalid packets
+            state:
+              invalid: true
+      loop: "{{ gw_firewall.rulesets }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Firewall rule sets
+      vyos.vyos.vyos_firewall_rules:
+        config:
+          - afi: ipv4
+            rule_sets: "{{ gw_rulesets }}"
+        state: replaced
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed
+
+    - name: Turn NetBox zones into vyos.vyos input
+      ansible.builtin.set_fact:
+        gw_zones: "{{ gw_zones | default([]) + [zone] }}"
+      vars:
+        zone:
+          name: "{{ item.name }}"
+          default_action: drop
+          # The local zone (the router itself) has no interfaces.
+          local_zone: "{{ item.local | default(false) }}"
+          interfaces: "{{ item.interfaces | default([]) }}"
+          sources: "{{ item.from }}"
+      loop: "{{ gw_firewall.zones }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Firewall zones
+      vyos.vyos.vyos_firewall_global:
+        config:
+          zone: "{{ gw_zones }}"
+        state: merged
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed

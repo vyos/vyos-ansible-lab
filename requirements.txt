@@ -1,0 +1,6 @@
+# Python packages for the Ansible control node.
+# Install into a virtual environment:  pip install -r requirements.txt
+ansible-core>=2.18,<2.19   # the Ansible engine
+ansible-pylibssh           # fast SSH transport used by network_cli
+pynetbox                   # NetBox API client used by the netbox.netbox collection
+pytz                       # used by the NetBox inventory plugin

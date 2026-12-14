@@ -1,0 +1,26 @@
+---
+# Step 5: VRRP - one virtual gateway address shared by gw1 and gw2.
+# The priority comes from each router's local context in NetBox,
+# so gw1 (200) is master and gw2 (100) takes over if gw1 fails.
+- name: VRRP on the LAN
+  hosts: platforms_vyos
+  gather_facts: false
+
+  tasks:
+    - name: VRRP group for the LAN virtual gateway
+      vyos.vyos.vyos_ha:
+        config:
+          vrrp:
+            groups:
+              - name: "{{ gw_vrrp.group }}"
+                vrid: "{{ gw_vrrp.vrid }}"
+                interface: "{{ gw_vrrp.interface }}"
+                address: ["{{ gw_vrrp.virtual_address }}"]
+                priority: "{{ gw_vrrp.priority }}"
+        state: replaced
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed

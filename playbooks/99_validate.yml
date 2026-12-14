@@ -1,0 +1,26 @@
+---
+# Check the result with ordinary VyOS show commands.
+- name: Validate the gateways
+  hosts: platforms_vyos
+  gather_facts: false
+  vars:
+    show_commands:
+      - show interfaces
+      - show ip route 0.0.0.0/0
+      - show nat source rules
+      - show firewall zone-policy
+      - show vrrp
+
+  tasks:
+    - name: Run show commands
+      vyos.vyos.vyos_command:
+        commands: "{{ show_commands }}"
+      register: show
+
+    - name: Print the output, one block per command
+      ansible.builtin.debug:
+        # strip the terminal control codes VyOS's shell adds
+        msg: "{{ item.1 | regex_replace('\\x1b\\[\\?2004[hl]', '') | trim }}"
+      loop: "{{ show_commands | zip(show.stdout) | list }}"
+      loop_control:
+        label: "{{ item.0 }}"

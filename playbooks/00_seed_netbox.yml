@@ -1,0 +1,108 @@
+---
+# Step 0: describe the two gateways in NetBox.
+# Runs on the control node and talks only to the NetBox API.
+# Needs a NetBox token with write access (use it for seeding only):
+#   NETBOX_API=https://netbox.example.net NETBOX_TOKEN=<write token> \
+#     ansible-playbook playbooks/00_seed_netbox.yml
+- name: Seed NetBox with the lab gateways
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - vars/netbox_seed.yml
+  module_defaults:
+    group/netbox.netbox.netbox:
+      netbox_url: "{{ lookup('ansible.builtin.env', 'NETBOX_API') }}"
+      netbox_token: "{{ lookup('ansible.builtin.env', 'NETBOX_TOKEN') }}"
+      validate_certs: true
+
+  tasks:
+    - name: Site
+      netbox.netbox.netbox_site:
+        data:
+          name: "{{ site }}"
+          status: active
+
+    - name: Platform "vyos" (selects the hosts and the Ansible group)
+      netbox.netbox.netbox_platform:
+        data:
+          name: VyOS
+          slug: vyos
+
+    - name: Role "edge-gateway", usable for virtual machines
+      netbox.netbox.netbox_device_role:
+        data:
+          name: Edge gateway
+          slug: edge-gateway
+          vm_role: true
+
+    - name: Cluster type
+      netbox.netbox.netbox_cluster_type:
+        data:
+          name: Lab hypervisor
+          slug: lab-hypervisor
+
+    - name: Cluster that hosts the virtual routers
+      netbox.netbox.netbox_cluster:
+        data:
+          name: "{{ cluster }}"
+          cluster_type: Lab hypervisor
+
+    - name: Virtual machines
+      netbox.netbox.netbox_virtual_machine:
+        data:
+          name: "{{ item.name }}"
+          site: "{{ site }}"
+          cluster: "{{ cluster }}"
+          virtual_machine_role: Edge gateway
+          platform: VyOS
+          status: active
+          local_context_data: "{{ item.local_context }}"
+      loop: "{{ gateways }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Interfaces
+      netbox.netbox.netbox_vm_interface:
+        data:
+          virtual_machine: "{{ item.0.name }}"
+          name: "{{ item.1.name }}"
+          description: "{{ item.1.description }}"
+          mtu: "{{ item.1.mtu }}"
+          enabled: true
+      loop: "{{ gateways | subelements('interfaces') }}"
+      loop_control:
+        label: "{{ item.0.name }} {{ item.1.name }}"
+
+    - name: IP addresses assigned to the interfaces
+      netbox.netbox.netbox_ip_address:
+        data:
+          address: "{{ item.1.address }}"
+          status: active
+          assigned_object:
+            virtual_machine: "{{ item.0.name }}"
+            name: "{{ item.1.name }}"
+      loop: "{{ gateways | subelements('interfaces') }}"
+      loop_control:
+        label: "{{ item.0.name }} {{ item.1.name }} {{ item.1.address }}"
+
+    - name: Primary IP (how Ansible reaches each router)
+      netbox.netbox.netbox_virtual_machine:
+        data:
+          name: "{{ item.name }}"
+          cluster: "{{ cluster }}"
+          primary_ip4:
+            address: "{{ item.primary_ip }}"
+      loop: "{{ gateways }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.primary_ip }}"
+
+    - name: Config context with the shared gateway policy
+      netbox.netbox.netbox_config_context:
+        data:
+          name: vyos-edge-gateway
+          description: Policy for VyOS edge gateways (NAT, firewall, VRRP, system)
+          weight: 1000
+          roles: [edge-gateway]
+          platforms: [vyos]
+          data: "{{ gateway_policy }}"

@@ -1,0 +1,81 @@
+---
+# Lab data loaded into NetBox by 00_seed_netbox.yml.
+# Change addresses here to match your lab before seeding.
+
+site: lab
+cluster: lab-hypervisor
+
+# One entry per VyOS virtual router.
+gateways:
+  - name: gw1
+    primary_ip: 192.168.122.21/24
+    local_context:            # values that differ per router
+      vyos_gateway:
+        vrrp:
+          priority: 200       # gw1 is the preferred VRRP master
+    interfaces:
+      - {name: eth0, description: WAN uplink, mtu: 1500, address: 203.0.113.2/24}
+      - {name: eth1, description: LAN, mtu: 1500, address: 10.10.0.2/24}
+      - {name: eth2, description: Management, mtu: 1500, address: 192.168.122.21/24}
+  - name: gw2
+    primary_ip: 192.168.122.22/24
+    local_context: {}
+    interfaces:
+      - {name: eth0, description: WAN uplink, mtu: 1500, address: 203.0.113.3/24}
+      - {name: eth1, description: LAN, mtu: 1500, address: 10.10.0.3/24}
+      - {name: eth2, description: Management, mtu: 1500, address: 192.168.122.22/24}
+
+# Gateway policy shared by both routers, stored as a NetBox config context.
+# It is plain data: the playbooks turn it into VyOS configuration.
+gateway_policy:
+  vyos_gateway:
+    system:
+      domain_name: lab.example.net
+      name_servers: [192.168.122.1]
+      ntp_servers: [0.pool.ntp.org, 1.pool.ntp.org]
+      syslog_host: 192.168.122.10
+      default_gateway: 203.0.113.1
+    nat:
+      source_rules:
+        - id: 100
+          description: LAN to Internet
+          outbound_interface: eth0
+          source: 10.10.0.0/24
+          translation: masquerade
+    firewall:
+      rulesets:
+        - name: ALLOW
+          default_action: accept
+        - name: WAN-IN
+          default_action: drop
+          allow_established: true
+      # Each zone lists the zones traffic may come FROM, and the rule set
+      # that filters it, exactly like the CLI:
+      #   set firewall zone LAN from WAN firewall name WAN-IN
+      zones:
+        - name: WAN
+          interfaces: [eth0]
+          from:
+            - {zone: LAN, firewall: {name: ALLOW}}
+            - {zone: LOCAL, firewall: {name: ALLOW}}
+        - name: LAN
+          interfaces: [eth1]
+          from:
+            - {zone: WAN, firewall: {name: WAN-IN}}
+            - {zone: LOCAL, firewall: {name: ALLOW}}
+        - name: MGMT
+          interfaces: [eth2]
+          from:
+            - {zone: LOCAL, firewall: {name: ALLOW}}
+        - name: LOCAL            # the router itself
+          local: true
+          from:
+            - {zone: LAN, firewall: {name: ALLOW}}
+            - {zone: WAN, firewall: {name: WAN-IN}}
+            - {zone: MGMT, firewall: {name: ALLOW}}
+    vrrp:
+      group: LAN
+      vrid: 10
+      interface: eth1
+      virtual_address: 10.10.0.1/24
+      priority: 100              # overridden per router in local context

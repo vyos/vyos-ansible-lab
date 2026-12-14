@@ -1,0 +1,18 @@
+---
+# The whole gateway, in order. This is what a pipeline runs.
+#   Preview (no changes):  ansible-playbook playbooks/site.yml --check
+#   Apply:                 ansible-playbook playbooks/site.yml
+- name: Base system
+  ansible.builtin.import_playbook: 10_base.yml
+
+- name: Interfaces
+  ansible.builtin.import_playbook: 20_interfaces.yml
+
+- name: Source NAT
+  ansible.builtin.import_playbook: 30_nat.yml
+
+- name: Firewall
+  ansible.builtin.import_playbook: 40_firewall.yml
+
+- name: VRRP
+  ansible.builtin.import_playbook: 50_vrrp.yml

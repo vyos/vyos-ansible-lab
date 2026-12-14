@@ -1,0 +1,27 @@
+---
+# NetBox dynamic inventory.
+# The NetBox URL and API token come from environment variables, never from Git:
+#   export NETBOX_API=https://netbox.example.net
+#   export NETBOX_TOKEN=<read-only token>
+plugin: netbox.netbox.nb_inventory
+validate_certs: true          # set to false only for a lab NetBox with a self-signed certificate
+
+# NetBox 4.5+ tokens start with "nbt_" and are sent as "Bearer";
+# older tokens are sent as "Token". This works with both.
+token:
+  type: "{{ 'Bearer' if lookup('ansible.builtin.env', 'NETBOX_TOKEN').startswith('nbt_') else 'Token' }}"
+  value: "{{ lookup('ansible.builtin.env', 'NETBOX_TOKEN') }}"
+
+# Select only the VyOS edge gateways (both conditions must match).
+query_filters:
+  - role: edge-gateway
+  - platform: vyos
+
+interfaces: true              # include interfaces and their IP addresses
+config_context: true          # include config context (gateway policy)
+flatten_config_context: true  # make its top-level keys (vyos_gateway) host variables
+
+# Build Ansible groups from NetBox objects: platforms_vyos, sites_lab.
+group_by:
+  - platforms
+  - sites

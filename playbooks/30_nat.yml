@@ -1,0 +1,37 @@
+---
+# Step 3: source NAT so LAN hosts can reach the Internet.
+- name: Source NAT
+  hosts: platforms_vyos
+  gather_facts: false
+
+  tasks:
+    - name: Turn NetBox NAT rules into vyos.vyos input
+      ansible.builtin.set_fact:
+        gw_nat_rules: "{{ gw_nat_rules | default([]) + [nat_rule] }}"
+      vars:
+        nat_rule:
+          id: "{{ item.id }}"
+          description: "{{ item.description }}"
+          outbound_interface:
+            name: "{{ item.outbound_interface }}"
+          source:
+            address: "{{ item.source }}"
+          translation:
+            address: "{{ item.translation }}"
+      loop: "{{ gw_nat_source_rules }}"
+      loop_control:
+        label: "rule {{ item.id }}"
+
+    - name: Source NAT rules (replaced = only these rules remain)
+      vyos.vyos.vyos_nat:
+        config:
+          nat:
+            source:
+              rule: "{{ gw_nat_rules }}"
+        state: replaced
+      register: result
+
+    - name: Show the commands sent to the router
+      ansible.builtin.debug:
+        var: result.commands
+      when: result is changed
